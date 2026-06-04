@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>National FHIR Patient Registry - Advanced Rule Studio</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #000000;
+        color: #ffffff;
+        overflow: hidden;
+        user-select: none;
+      }
+      .mono-text {
+        font-family: "Fira Code", monospace;
+      }
+      .canvas-grid {
+        background-color: #111111;
+        background-size: 30px 30px;
+        background-image:
+          linear-gradient(
+            to right,
+            rgba(255, 255, 255, 0.02) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            to bottom,
+            rgba(255, 255, 255, 0.02) 1px,
+            transparent 1px
+          );
+      }
+      .socket {
+        transition:
+          background-color 0.15s ease,
+          transform 0.1s ease;
+      }
+      .socket:hover {
+        transform: scale(1.4);
+      }
+      /* Blender Data Type Color Standards Matrix */
+      .type-fact {
+        background-color: #a3e635;
+        box-shadow: 0 0 8px #a3e635;
+      }
+      .type-string {
+        background-color: #38bdf8;
+        box-shadow: 0 0 8px #38bdf8;
+      }
+      .type-numeric {
+        background-color: #fbbf24;
+        box-shadow: 0 0 8px #fbbf24;
+      }
+      .type-boolean {
+        background-color: #f43f5e;
+        box-shadow: 0 0 8px #f43f5e;
+      }
+
+      .crisp-border {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .node-active-glow:hover {
+        box-shadow: 0 0 15px rgba(251, 191, 36, 0.1);
+      }
+      ::-webkit-scrollbar {
+        width: 4px;
+        height: 4px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #090909;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #333333;
+        border-radius: 2px;
+      }
+    </style>
+  </head>
+  <body class="w-screen h-screen flex flex-col antialiased text-xs select-none">
+    <header
+      class="w-full h-12 bg-black crisp-border flex items-center justify-between px-4 z-50"
+    >
+      <div class="flex items-center gap-3">
+        <div
+          class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"
+        ></div>
+        <span
+          class="font-semibold text-xs tracking-widest uppercase font-mono text-neutral-200"
+          >National FHIR Registry Studio</span
+        >
+        <span
+          class="px-2 py-0.5 rounded text-[10px] bg-neutral-900 text-neutral-400 font-mono crisp-border"
+          >v6.2-Multi-Phase Engine</span
+        >
+      </div>
+      <div class="text-[10px] font-mono text-neutral-400">
+        Canvas Navigation:
+        <span class="text-amber-500"
+          >Left-Click Background + Drag to Pan Anywhere</span
+        >
+      </div>
+    </header>
+
+    <main class="w-full flex-1 flex overflow-hidden">
+      <section
+        class="w-[25%] h-full bg-[#090909] crisp-border flex flex-col z-20"
+      >
+        <div class="h-[40%] flex flex-col">
+          <div
+            class="p-3 bg-black crisp-border flex items-center justify-between"
+          >
+            <span
+              class="font-bold tracking-wider text-neutral-400 uppercase text-[10px]"
+              >Rule Matrix Pipelines</span
+            >
+            <button
+              onclick="createNewRuleContext()"
+              class="px-2 py-0.5 bg-neutral-900 hover:bg-neutral-800 text-emerald-400 crisp-border rounded font-mono text-[11px] transition-colors cursor-pointer"
+            >
+              + ADD RULE
+            </button>
+          </div>
+          <div
+            id="rules-list-container"
+            class="flex-1 overflow-y-auto p-2 space-y-1"
+          ></div>
+        </div>
+
+        <div class="h-[60%] flex flex-col border-t crisp-border">
+          <div
+            class="p-3 bg-black crisp-border flex items-center justify-between"
+          >
+            <span
+              class="font-bold tracking-wider text-neutral-400 uppercase text-[10px]"
+              >Dynamic Drools Output (.drl)</span
+            >
+            <span
+              class="text-[9px] font-mono text-amber-500 bg-amber-950/30 px-1.5 py-0.5 rounded crisp-border"
+              >Auto-Sync</span
+            >
+          </div>
+          <div
+            class="flex-1 bg-[#050505] p-3 overflow-auto font-mono text-[11px] leading-relaxed select-text"
+          >
+            <pre
+              id="drl-compiler-output"
+              class="text-emerald-400 selection:bg-neutral-800"
+            ></pre>
+          </div>
+        </div>
+      </section>
+
+      <section
+        id="canvas-container"
+        class="w-[50%] h-full relative overflow-hidden canvas-grid cursor-grab active:cursor-grabbing"
+      >
+        <svg
+          id="svg-canvas-layer"
+          class="absolute inset-0 pointer-events-none w-full h-full z-10"
+        >
+          <defs>
+            <marker
+              id="arrow"
+              viewBox="0 0 10 10"
+              refX="6"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#888888" />
+            </marker>
+          </defs>
+          <g id="wires-group-layer"></g>
+          <path
+            id="drag-wire-feedback"
+            d=""
+            fill="none"
+            stroke="#FBBF24"
+            stroke-width="1.5"
+            stroke-dasharray="3"
+            class="hidden"
+          />
+        </svg>
+
+        <div
+          id="nodes-canvas-mount"
+          class="absolute inset-0 w-full h-full z-20 transform origin-top-left"
+        ></div>
+
+        <div
+          class="absolute bottom-3 left-3 bg-black/90 p-2.5 crisp-border rounded z-30 font-mono text-[10px] text-neutral-400 space-y-1 pointer-events-none"
+        >
+          <div>
+            Canvas Origin:
+            <span id="hud-viewport-coords" class="text-white"
+              >X: 0px, Y: 0px</span
+            >
+          </div>
+          <div>
+            Connected Topologies:
+            <span id="hud-wire-metrics" class="text-white">0 active</span>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="w-[25%] h-full bg-[#090909] crisp-border flex flex-col z-20"
+      >
+        <div class="p-3 bg-black crisp-border">
+          <span
+            class="font-bold tracking-wider text-neutral-400 uppercase text-[10px]"
+            >FHIR Component Library</span
+          >
+          <input
+            type="text"
+            id="library-search"
+            oninput="executeLibraryQueryFilter()"
+            placeholder="Search blueprints..."
+            class="w-full mt-2 bg-[#111111] text-white crisp-border rounded px-2 py-1 focus:outline-none placeholder-neutral-700 text-[11px]"
+          />
+        </div>
+
+        <div
+          id="library-scroll-zone"
+          class="flex-1 overflow-y-auto p-3 space-y-4"
+        >
+          <div>
+            <h4
+              class="text-[9px] font-bold text-neutral-500 tracking-widest uppercase mb-1.5"
+            >
+              Model Entities (Phase 1 & 2)
+            </h4>
+            <div class="space-y-1.5">
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'patient_incoming')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div>
+                  <div class="font-medium text-white">
+                    Patient Context ($incoming)
+                  </div>
+                  <div class="text-[9px] text-neutral-500">
+                    Root native target transaction profile
+                  </div>
+                </div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-lime-950 text-lime-400 crisp-border"
+                  >FACT</span
+                >
+              </div>
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'registry_candidate')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div>
+                  <div class="font-medium text-white">
+                    Registry Candidate ($candidate)
+                  </div>
+                  <div class="text-[9px] text-neutral-500">
+                    Database search index evaluation model
+                  </div>
+                </div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-lime-950 text-lime-400 crisp-border"
+                  >FACT</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h4
+              class="text-[9px] font-bold text-neutral-500 tracking-widest uppercase mb-1.5"
+            >
+              Relational Operators
+            </h4>
+            <div class="space-y-1.5">
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'numeric_comparator')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div>
+                  <div class="font-medium text-white">
+                    Numeric / Score Threshold
+                  </div>
+                  <div class="text-[9px] text-neutral-500">
+                    Relational checks (>=, ==, <, >)
+                  </div>
+                </div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-amber-950 text-amber-400 crisp-border"
+                  >MATH</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h4
+              class="text-[9px] font-bold text-neutral-500 tracking-widest uppercase mb-1.5"
+            >
+              Boolean Logic Gates (Phase 2)
+            </h4>
+            <div class="space-y-1.5">
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'gate_and')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div class="font-medium text-white">Logical AND Gate (&&)</div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-neutral-800 text-rose-400 crisp-border"
+                  >GATE</span
+                >
+              </div>
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'gate_or')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div class="font-medium text-white">Logical OR Gate (||)</div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-neutral-800 text-rose-400 crisp-border"
+                  >GATE</span
+                >
+              </div>
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'gate_not')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div>
+                  <div class="font-medium text-white">
+                    Negation Constraint (NOT)
+                  </div>
+                  <div class="text-[9px] text-neutral-500">
+                    Inverts target assertion array match
+                  </div>
+                </div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-neutral-800 text-rose-400 crisp-border"
+                  >NOT</span
+                >
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <h4
+              class="text-[9px] font-bold text-neutral-500 tracking-widest uppercase mb-1.5"
+            >
+              Action Rules Outcomes (Then)
+            </h4>
+            <div class="space-y-1.5">
+              <div
+                draggable="true"
+                ondragstart="triggerLibraryDrag(event, 'outcome_action')"
+                class="bg-[#141414] hover:bg-[#1b1b1b] crisp-border p-2 rounded cursor-grab flex items-center justify-between"
+              >
+                <div>
+                  <div class="font-medium text-white">
+                    Modify MatchResult Block
+                  </div>
+                  <div class="text-[9px] text-neutral-500">
+                    Binds priorities, status payload actions
+                  </div>
+                </div>
+                <span
+                  class="px-1 py-0.5 rounded text-[8px] font-mono bg-purple-950 text-purple-400 crisp-border"
+                  >THEN</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      // --- COMPLETE ARCHITECTURE COMPONENT SYSTEM SPECIFICATIONS ---
+      const BLUEPRINT_DICTIONARY = {
+        patient_incoming: {
+          title: "Incoming Patient ($incoming)",
+          inputs: [],
+          outputs: [
+            { id: "nicNumber", label: "nicNumber", type: "string" },
+            { id: "dateOfBirth", label: "dateOfBirth", type: "string" },
+          ],
+          category: "fact",
+        },
+        registry_candidate: {
+          title: "Registry Candidate ($candidate)",
+          inputs: [],
+          outputs: [
+            {
+              id: "accumulatedPoints",
+              label: "accumulatedPoints",
+              type: "numeric",
+            },
+            { id: "nameMatchScore", label: "nameMatchScore", type: "numeric" },
+            { id: "processed", label: "processed", type: "boolean" },
+          ],
+          category: "fact",
+        },
+        numeric_comparator: {
+          title: "Numeric Verification",
+          inputs: [{ id: "target", label: "Source Value", type: "numeric" }],
+          outputs: [{ id: "matched", label: "Result Output", type: "boolean" }],
+          customFields: (uid) => `
+                    <div class="mt-2 space-y-1">
+                        <select id="${uid}-op" onchange="forceStateSyncCompile()" class="w-full bg-[#111111] crisp-border text-white px-1 py-0.5 rounded font-mono text-[10px]">
+                            <option value="==">==</option>
+                            <option value=">=">&gt;=</option>
+                            <option value=">">&gt;</option>
+                            <option value="<=">&lt;=</option>
+                        </select>
+                        <input id="${uid}-val" type="text" value="75" oninput="forceStateSyncCompile()" class="w-full bg-[#111111] crisp-border text-white px-1 py-0.5 rounded font-mono text-[10px]">
+                    </div>
+                `,
+          category: "operator",
+        },
+        gate_and: {
+          title: "Logical AND (&&)",
+          inputs: [
+            { id: "param1", label: "Condition A", type: "boolean" },
+            { id: "param2", label: "Condition B", type: "boolean" },
+          ],
+          outputs: [{ id: "out", label: "Output Clear", type: "boolean" }],
+          category: "gate",
+        },
+        gate_or: {
+          title: "Logical OR (||)",
+          inputs: [
+            { id: "param1", label: "Condition A", type: "boolean" },
+            { id: "param2", label: "Condition B", type: "boolean" },
+          ],
+          outputs: [{ id: "out", label: "Output Clear", type: "boolean" }],
+          category: "gate",
+        },
+        gate_not: {
+          title: "NOT Wrapper Constraint",
+          inputs: [
+            { id: "statement", label: "Inverted Payload", type: "boolean" },
+          ],
+          outputs: [{ id: "out", label: "Inverted Output", type: "boolean" }],
+          category: "gate",
+        },
+        outcome_action: {
+          title: "Modify MatchResult Payload",
+          inputs: [
+            { id: "execute", label: "Trigger Execution", type: "boolean" },
+          ],
+          outputs: [],
+          customFields: (uid) => `
+                    <div class="mt-2 space-y-1 text-[9px] border-t border-neutral-800 pt-2">
+                        <label class="text-neutral-500">Salience Priority</label>
+                        <input id="${uid}-salience" type="number" value="10" oninput="forceStateSyncCompile()" class="w-full bg-[#111111] crisp-border text-white px-1 py-0.5 rounded font-mono text-[10px]">
+                        
+                        <label class="text-neutral-500 block mt-1">Set Decision Outcome</label>
+                        <select id="${uid}-decision" onchange="forceStateSyncCompile()" class="w-full bg-[#111111] crisp-border text-white px-1 py-0.5 rounded font-mono text-[10px]">
+                            <option value="Decision.LINK_EXISTING">LINK_EXISTING</option>
+                            <option value="Decision.CREATE_NEW">CREATE_NEW</option>
+                        </select>
+                        
+                        <label class="text-neutral-500 block mt-1">Audit Log Reasoning Text</label>
+                        <textarea id="${uid}-audit" oninput="forceStateSyncCompile()" rows="2" class="w-full bg-[#111111] crisp-border text-white px-1 py-0.5 rounded font-mono text-[9px] resize-none">Linked automatically to best match profile.</textarea>
+                    </div>
+                `,
+          category: "decision",
+        },
+      };
+
+      // --- GLOBAL RUNTIME STATE ARCHITECTURE ---
+      let globalState = {
+        rules: [
+          {
+            id: "r-p1-nic",
+            name: "Score: Direct NIC Match",
+            nodes: [],
+            wires: [],
+          },
+          {
+            id: "r-p1-fuzzy",
+            name: "Score: Fuzzy Name Match",
+            nodes: [],
+            wires: [],
+          },
+          {
+            id: "r-p2-finalize",
+            name: "Finalize: Single Highest Candidate",
+            nodes: [],
+            wires: [],
+          },
+        ],
+        activeRuleId: "r-p2-finalize",
+        canvasPanX: 40,
+        canvasPanY: 50,
+        draggedTypeToken: null,
+        activeWireDraggingContext: null,
+      };
+
+      // --- SEED SEVERAL IDENTIFIED PRODUCTION RULES ON STARTUP ---
+      function seedInitialRulesData() {
+        // Phase 2 Finalize Tie Breaker Layout Seeding Setup
+        const finalizeRule = globalState.rules.find(
+          (r) => r.id === "r-p2-finalize",
+        );
+        finalizeRule.nodes = [
+          { id: "f_cand", type: "registry_candidate", x: 40, y: 60 },
+          { id: "f_num1", type: "numeric_comparator", x: 290, y: 30 },
+          { id: "f_num2", type: "numeric_comparator", x: 290, y: 220 },
+          { id: "f_num3", type: "numeric_comparator", x: 290, y: 410 },
+          { id: "f_and", type: "gate_and", x: 540, y: 310 },
+          { id: "f_or", type: "gate_or", x: 770, y: 190 },
+          { id: "f_not", type: "gate_not", x: 990, y: 200 },
+          { id: "f_then", type: "outcome_action", x: 1220, y: 80 },
+        ];
+        finalizeRule.wires = [
+          {
+            id: "fw1",
+            fromNode: "f_cand",
+            fromSocket: "accumulatedPoints",
+            toNode: "f_num1",
+            toSocket: "target",
+          },
+          {
+            id: "fw2",
+            fromNode: "f_cand",
+            fromSocket: "accumulatedPoints",
+            toNode: "f_num2",
+            toSocket: "target",
+          },
+          {
+            id: "fw3",
+            fromNode: "f_cand",
+            fromSocket: "nameMatchScore",
+            toNode: "f_num3",
+            toSocket: "target",
+          },
+          {
+            id: "fw4",
+            fromNode: "f_num2",
+            fromSocket: "matched",
+            toNode: "f_and",
+            toSocket: "param1",
+          },
+          {
+            id: "fw5",
+            fromNode: "f_num3",
+            fromSocket: "matched",
+            toNode: "f_and",
+            toSocket: "param2",
+          },
+          {
+            id: "fw6",
+            fromNode: "f_num1",
+            fromSocket: "matched",
+            toNode: "f_or",
+            toSocket: "param1",
+          },
+          {
+            id: "fw7",
+            fromNode: "f_and",
+            fromSocket: "out",
+            toNode: "f_or",
+            toSocket: "param2",
+          },
+          {
+            id: "fw8",
+            fromNode: "f_or",
+            fromSocket: "out",
+            toNode: "f_not",
+            toSocket: "statement",
+          },
+          {
+            id: "fw9",
+            fromNode: "f_not",
+            fromSocket: "out",
+            toNode: "f_then",
+            toSocket: "execute",
+          },
+        ];
+
+        // Seeding Data Layout for Phase 1 Direct NIC match context
+        const nicRule = globalState.rules.find((r) => r.id === "r-p1-nic");
+        nicRule.nodes = [
+          { id: "nic_in", type: "patient_incoming", x: 50, y: 50 },
+          { id: "nic_cand", type: "registry_candidate", x: 50, y: 250 },
+          { id: "nic_then", type: "outcome_action", x: 400, y: 100 },
+        ];
+        nicRule.wires = [];
+      }
+
+      // --- RUNTIME INITIALIZATION LIFECYCLE ---
+      window.addEventListener("DOMContentLoaded", () => {
+        seedInitialRulesData();
+        initCanvasInteractionEngine();
+        renderIntegratedStudioWorkspace();
+
+        // Set precise UI adjustments inside Phase 2 fields to exactly align with Drools text conditions targets
+        setTimeout(() => {
+          const n1 = document.getElementById("f_num1-op");
+          if (n1) n1.value = ">=";
+          const t1 = document.getElementById("f_num1-val");
+          if (t1) t1.value = "75";
+
+          const n2 = document.getElementById("f_num2-op");
+          if (n2) n2.value = ">";
+          const t2 = document.getElementById("f_num2-val");
+          if (t2) t2.value = "$candidate.accumulatedPoints";
+
+          const n3 = document.getElementById("f_num3-op");
+          if (n3) n3.value = ">";
+          const t3 = document.getElementById("f_num3-val");
+          if (t3) t3.value = "$candidate.nameMatchScore";
+
+          const auditField = document.getElementById("f_then-audit");
+          if (auditField)
+            auditField.value =
+              "Linked automatically to best match profile. Ties resolved via raw text score similarity match.";
+
+          forceStateSyncCompile();
+        }, 50);
+      });
+
+      // --- WORKSPACE VIEW RENDERING ENGINE ---
+      function renderIntegratedStudioWorkspace() {
+        renderRulesWorkspaceMatrix();
+        renderActiveCanvasNodes();
+        renderActiveCanvasWires();
+        executeLiveDroolsTranspiler();
+        updateHUDCoordsTelemetry();
+      }
+
+      function renderRulesWorkspaceMatrix() {
+        const container = document.getElementById("rules-list-container");
+        container.innerHTML = "";
+
+        globalState.rules.forEach((rule) => {
+          const isActive = rule.id === globalState.activeRuleId;
+          const ruleTab = document.createElement("div");
+          ruleTab.className = `p-2 rounded crisp-border flex items-center justify-between cursor-pointer transition-all ${
+            isActive
+              ? "bg-neutral-900 border-neutral-400 text-white"
+              : "bg-[#111111] hover:bg-[#161616] text-neutral-400"
+          }`;
+          ruleTab.onclick = () => switchActiveRuleWorkspace(rule.id);
+
+          ruleTab.innerHTML = `
+                    <div class="flex items-center gap-2 overflow-hidden flex-1">
+                        <div class="w-1.5 h-1.5 rounded-full ${isActive ? "bg-amber-400" : "bg-neutral-600"}"></div>
+                        <span class="truncate font-mono text-[11px]">${rule.name}</span>
+                    </div>
+                    <button onclick="event.stopPropagation(); removeRulePipeline('${rule.id}')" class="text-neutral-500 hover:text-rose-400 text-xs px-1 font-bold transition-colors cursor-pointer">&times;</button>
+                `;
+          container.appendChild(ruleTab);
+        });
+      }
+
+      function renderActiveCanvasNodes() {
+        const container = document.getElementById("nodes-canvas-mount");
+        container.innerHTML = "";
+        const currentRule = globalState.rules.find(
+          (r) => r.id === globalState.activeRuleId,
+        );
+        if (!currentRule) return;
+
+        currentRule.nodes.forEach((node) => {
+          const spec = BLUEPRINT_DICTIONARY[node.type];
+          if (!spec) return;
+
+          const element = document.createElement("div");
+          element.id = node.id;
+          element.className =
+            "absolute bg-black rounded crisp-border flex flex-col w-[210px] node-active-glow shadow-2xl z-20 select-none";
+          element.style.left = `${node.x}px`;
+          element.style.top = `${node.y}px`;
+
+          let categoryHeaderBorder = "border-b-neutral-800";
+          if (spec.category === "fact")
+            categoryHeaderBorder = "border-b-lime-400 border-b-2";
+          if (spec.category === "operator")
+            categoryHeaderBorder = "border-b-amber-400 border-b-2";
+          if (spec.category === "gate")
+            categoryHeaderBorder = "border-b-rose-500 border-b-2";
+          if (spec.category === "decision")
+            categoryHeaderBorder = "border-b-purple-500 border-b-2";
+
+          const header = document.createElement("div");
+          header.className = `p-2 bg-[#121212] rounded-t flex items-center justify-between border-b ${categoryHeaderBorder} cursor-move`;
+          header.innerHTML = `
+                    <span class="font-bold tracking-tight text-neutral-200 text-[10px] font-mono uppercase truncate mr-1">${spec.title}</span>
+                    <button onclick="removeNodeFromCanvas('${node.id}')" class="text-neutral-500 hover:text-rose-400 text-xs px-1 font-bold cursor-pointer">&times;</button>
+                `;
+          header.onmousedown = (e) => executeNodeDragPipeline(e, node, element);
+          element.appendChild(header);
+
+          const body = document.createElement("div");
+          body.className = "p-2 space-y-1.5 text-[10px]";
+
+          const rowsCount = Math.max(spec.inputs.length, spec.outputs.length);
+          for (let i = 0; i < rowsCount; i++) {
+            const row = document.createElement("div");
+            row.className =
+              "flex items-center justify-between min-h-[16px] gap-1";
+
+            const input = spec.inputs[i];
+            if (input) {
+              row.innerHTML += `
+                            <div class="flex items-center gap-1.5 justify-start flex-1 overflow-hidden">
+                                <div class="socket w-2.5 h-2.5 rounded-full type-${input.type}" id="sock-in-${node.id}-${input.id}" data-node="${node.id}" data-socket="${input.id}" data-io="in" data-type="${input.type}"></div>
+                                <span class="text-neutral-400 font-mono text-[9px] truncate">${input.label}</span>
+                            </div>
+                        `;
+            } else {
+              row.innerHTML += `<div></div>`;
+            }
+
+            const output = spec.outputs[i];
+            if (output) {
+              row.innerHTML += `
+                            <div class="flex items-center gap-1.5 justify-end flex-1 overflow-hidden">
+                                <span class="text-neutral-300 font-mono text-[9px] truncate">${output.label}</span>
+                                <div class="socket w-2.5 h-2.5 rounded-full type-${output.type}" id="sock-out-${node.id}-${output.id}" data-node="${node.id}" data-socket="${output.id}" data-io="out" data-type="${output.type}"></div>
+                            </div>
+                        `;
+            } else {
+              row.innerHTML += `<div></div>`;
+            }
+
+            body.appendChild(row);
+          }
+
+          if (spec.customFields) {
+            const customFieldsWrapper = document.createElement("div");
+            customFieldsWrapper.innerHTML = spec.customFields(node.id);
+            body.appendChild(customFieldsWrapper);
+          }
+
+          element.appendChild(body);
+          container.appendChild(element);
+        });
+
+        bindSocketInteractionHandlers();
+      }
+
+      function renderActiveCanvasWires() {
+        const layer = document.getElementById("wires-group-layer");
+        layer.innerHTML = "";
+        const currentRule = globalState.rules.find(
+          (r) => r.id === globalState.activeRuleId,
+        );
+        if (!currentRule) return;
+
+        currentRule.wires.forEach((wire) => {
+          const coordStart = calculateSocketTransformOffset(
+            wire.fromNode,
+            wire.fromSocket,
+            "out",
+          );
+          const coordEnd = calculateSocketTransformOffset(
+            wire.toNode,
+            wire.toSocket,
+            "in",
+          );
+
+          if (coordStart && coordEnd) {
+            const bezierCurve = evaluateBezierCurveSpline(
+              coordStart.x,
+              coordStart.y,
+              coordEnd.x,
+              coordEnd.y,
+            );
+            const path = document.createElementNS(
+              "http://www.w3.org/2000/svg",
+              "path",
+            );
+            path.setAttribute("d", bezierCurve);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#888888");
+            path.setAttribute("stroke-width", "1.2");
+            path.setAttribute("marker-end", "url(#arrow)");
+            path.style.cursor = "pointer";
+            path.style.pointerEvents = "stroke";
+
+            path.onmouseover = () => path.setAttribute("stroke", "#F43F5E");
+            path.onmouseout = () => path.setAttribute("stroke", "#888888");
+            path.onclick = () => eraseWireLink(wire.id);
+
+            layer.appendChild(path);
+          }
+        });
+        document.getElementById("hud-wire-metrics").innerText =
+          `${currentRule.wires.length} links`;
+      }
+
+      // --- CANVAS ORIENTATION TRANSLATION CORE ---
+      function evaluateBezierCurveSpline(x1, y1, x2, y2) {
+        const weightX = Math.max(Math.abs(x2 - x1) * 0.5, 35);
+        return `M ${x1} ${y1} C ${x1 + weightX} ${y1}, ${x2 - weightX} ${y2}, ${x2} ${y2}`;
+      }
+
+      function calculateSocketTransformOffset(nodeId, socketId, ioDirection) {
+        const socketNode = document.getElementById(
+          `sock-${ioDirection}-${nodeId}-${socketId}`,
+        );
+        const viewportCanvas = document.getElementById("canvas-container");
+        if (!socketNode || !viewportCanvas) return null;
+
+        const boundsSocket = socketNode.getBoundingClientRect();
+        const boundsCanvas = viewportCanvas.getBoundingClientRect();
+
+        return {
+          x:
+            boundsSocket.left +
+            boundsSocket.width / 2 -
+            boundsCanvas.left -
+            globalState.canvasPanX,
+          y:
+            boundsSocket.top +
+            boundsSocket.height / 2 -
+            boundsCanvas.top -
+            globalState.canvasPanY,
+        };
+      }
+
+      // --- INFINITE WORKSPACE PAN & CLICK HANDLERS ---
+      function initCanvasInteractionEngine() {
+        const canvasBackground = document.getElementById("canvas-container");
+
+        canvasBackground.onmousedown = (e) => {
+          if (
+            e.target !== canvasBackground &&
+            e.target.id !== "svg-canvas-layer"
+          )
+            return;
+
+          let transformAnchorX = e.clientX - globalState.canvasPanX;
+          let transformAnchorY = e.clientY - globalState.canvasPanY;
+
+          function executionViewportPan(mEv) {
+            globalState.canvasPanX = mEv.clientX - transformAnchorX;
+            globalState.canvasPanY = mEv.clientY - transformAnchorY;
+            syncGlobalCanvasMatrix();
+          }
+
+          function terminationViewportPan() {
+            window.removeEventListener("mousemove", executionViewportPan);
+            window.removeEventListener("mouseup", terminationViewportPan);
+          }
+          window.addEventListener("mousemove", executionViewportPan);
+          window.addEventListener("mouseup", terminationViewportPan);
+        };
+
+        canvasBackground.ondragover = (e) => e.preventDefault();
+        canvasBackground.ondrop = (e) => {
+          e.preventDefault();
+          if (!globalState.draggedTypeToken) return;
+
+          const currentRule = globalState.rules.find(
+            (r) => r.id === globalState.activeRuleId,
+          );
+          if (!currentRule) return;
+
+          const boundsRect = canvasBackground.getBoundingClientRect();
+          const nodeInstX =
+            e.clientX - boundsRect.left - globalState.canvasPanX - 100;
+          const nodeInstY =
+            e.clientY - boundsRect.top - globalState.canvasPanY - 15;
+
+          currentRule.nodes.push({
+            id: `node_u_${Date.now()}`,
+            type: globalState.draggedTypeToken,
+            x: nodeInstX,
+            y: nodeInstY,
+          });
+
+          globalState.draggedTypeToken = null;
+          renderIntegratedStudioWorkspace();
+        };
+      }
+
+      function syncGlobalCanvasMatrix() {
+        document.getElementById("nodes-canvas-mount").style.transform =
+          `translate(${globalState.canvasPanX}px, ${globalState.canvasPanY}px)`;
+        document.getElementById("wires-group-layer").style.transform =
+          `translate(${globalState.canvasPanX}px, ${globalState.canvasPanY}px)`;
+        updateHUDCoordsTelemetry();
+      }
+
+      function updateHUDCoordsTelemetry() {
+        document.getElementById("hud-viewport-coords").innerText =
+          `X: ${globalState.canvasPanX}px, Y: ${globalState.canvasPanY}px`;
+      }
+
+      function executeNodeDragPipeline(e, node, nodeElement) {
+        e.stopPropagation();
+        let dragOffsetVectorX = e.clientX - node.x;
+        let dragOffsetVectorY = e.clientY - node.y;
+
+        function processNodeMovement(moveEv) {
+          node.x = moveEv.clientX - dragOffsetVectorX;
+          node.y = moveEv.clientY - dragOffsetVectorY;
+          nodeElement.style.left = `${node.x}px`;
+          nodeElement.style.top = `${node.y}px`;
+          renderActiveCanvasWires();
+        }
+
+        function terminateNodeMovement() {
+          window.removeEventListener("mousemove", processNodeMovement);
+          window.removeEventListener("mouseup", terminateNodeMovement);
+          forceStateSyncCompile();
+        }
+        window.addEventListener("mousemove", processNodeMovement);
+        window.addEventListener("mouseup", terminateNodeMovement);
+      }
+
+      function bindSocketInteractionHandlers() {
+        const interactableSockets = document.querySelectorAll(".socket");
+        const feedbackPath = document.getElementById("drag-wire-feedback");
+        const workingCanvas = document.getElementById("canvas-container");
+
+        interactableSockets.forEach((sock) => {
+          sock.onmousedown = (e) => {
+            e.stopPropagation();
+            const nodeId = sock.getAttribute("data-node");
+            const socketId = sock.getAttribute("data-socket");
+            const ioDir = sock.getAttribute("data-io");
+            const dataType = sock.getAttribute("data-type");
+            const baseOriginCoords = calculateSocketTransformOffset(
+              nodeId,
+              socketId,
+              ioDir,
+            );
+
+            globalState.activeWireDraggingContext = {
+              sourceNodeId: nodeId,
+              sourceSocketId: socketId,
+              type: dataType,
+              isOutput: ioDir === "out",
+              startX: baseOriginCoords.x,
+              startY: baseOriginCoords.y,
+            };
+            feedbackPath.classList.remove("hidden");
+
+            function executeTrackDragLine(trackEv) {
+              const canvasOffsetRect = workingCanvas.getBoundingClientRect();
+              const trackingPointerCanvasX =
+                trackEv.clientX -
+                canvasOffsetRect.left -
+                globalState.canvasPanX;
+              const trackingPointerCanvasY =
+                trackEv.clientY - canvasOffsetRect.top - globalState.canvasPanY;
+
+              feedbackPath.setAttribute(
+                "d",
+                globalState.activeWireDraggingContext.isOutput
+                  ? evaluateBezierCurveSpline(
+                      globalState.activeWireDraggingContext.startX,
+                      globalState.activeWireDraggingContext.startY,
+                      trackingPointerCanvasX,
+                      trackingPointerCanvasY,
+                    )
+                  : evaluateBezierCurveSpline(
+                      trackingPointerCanvasX,
+                      trackingPointerCanvasY,
+                      globalState.activeWireDraggingContext.startX,
+                      globalState.activeWireDraggingContext.startY,
+                    ),
+              );
+            }
+
+            function evaluateDropTargetLink(releaseEv) {
+              window.removeEventListener("mousemove", executeTrackDragLine);
+              window.removeEventListener("mouseup", evaluateDropTargetLink);
+              feedbackPath.classList.add("hidden");
+
+              const hoveredElementTarget = document.elementFromPoint(
+                releaseEv.clientX,
+                releaseEv.clientY,
+              );
+              if (
+                hoveredElementTarget &&
+                hoveredElementTarget.classList.contains("socket")
+              ) {
+                const targetNodeId =
+                  hoveredElementTarget.getAttribute("data-node");
+                const targetSocketId =
+                  hoveredElementTarget.getAttribute("data-socket");
+                const targetIoDir =
+                  hoveredElementTarget.getAttribute("data-io");
+                const targetDataType =
+                  hoveredElementTarget.getAttribute("data-type");
+
+                const draggingContext = globalState.activeWireDraggingContext;
+                const isDirectionValid =
+                  (draggingContext.isOutput && targetIoDir === "in") ||
+                  (!draggingContext.isOutput && targetIoDir === "out");
+                const isTypeMatched = draggingContext.type === targetDataType;
+                const isNodeDistinct =
+                  draggingContext.sourceNodeId !== targetNodeId;
+
+                if (isDirectionValid && isTypeMatched && isNodeDistinct) {
+                  const currentRule = globalState.rules.find(
+                    (r) => r.id === globalState.activeRuleId,
+                  );
+                  currentRule.wires.push({
+                    id: `wire_c_${Date.now()}`,
+                    fromNode: draggingContext.isOutput
+                      ? draggingContext.sourceNodeId
+                      : targetNodeId,
+                    fromSocket: draggingContext.isOutput
+                      ? draggingContext.sourceSocketId
+                      : targetSocketId,
+                    toNode: draggingContext.isOutput
+                      ? targetNodeId
+                      : draggingContext.sourceNodeId,
+                    toSocket: draggingContext.isOutput
+                      ? targetSocketId
+                      : draggingContext.sourceSocketId,
+                  });
+                }
+              }
+              globalState.activeWireDraggingContext = null;
+              renderIntegratedStudioWorkspace();
+            }
+            window.addEventListener("mousemove", executeTrackDragLine);
+            window.addEventListener("mouseup", evaluateDropTargetLink);
+          };
+        });
+      }
+
+      // --- BACKWARD RECURSIVE NODE COMPILE SYSTEM LOOP ---
+      function executeRecursiveLogicParsing(nodeId, currentRule) {
+        const targetNode = currentRule.nodes.find((n) => n.id === nodeId);
+        if (!targetNode) return "";
+
+        if (targetNode.type === "numeric_comparator") {
+          const evaluationOperator =
+            document.getElementById(`${targetNode.id}-op`)?.value || "==";
+          const comparisonConstant =
+            document.getElementById(`${targetNode.id}-val`)?.value || "0";
+          const upstreamScoreWire = currentRule.wires.find(
+            (w) => w.toNode === targetNode.id && w.toSocket === "target",
+          );
+          const boundFieldName = upstreamScoreWire
+            ? upstreamScoreWire.fromSocket
+            : "accumulatedPoints";
+          return `${boundFieldName} ${evaluationOperator} ${comparisonConstant}`;
+        }
+
+        if (targetNode.type === "gate_and" || targetNode.type === "gate_or") {
+          const operatorDelimiter =
+            targetNode.type === "gate_and" ? "&&" : "||";
+          const cableA = currentRule.wires.find(
+            (w) => w.toNode === targetNode.id && w.toSocket === "param1",
+          );
+          const cableB = currentRule.wires.find(
+            (w) => w.toNode === targetNode.id && w.toSocket === "param2",
+          );
+          const fragmentA = cableA
+            ? executeRecursiveLogicParsing(cableA.fromNode, currentRule)
+            : "true";
+          const fragmentB = cableB
+            ? executeRecursiveLogicParsing(cableB.fromNode, currentRule)
+            : "true";
+          return `(${fragmentA} ${operatorDelimiter} ${fragmentB})`;
+        }
+
+        if (targetNode.type === "gate_not") {
+          const coreConditionCable = currentRule.wires.find(
+            (w) => w.toNode === targetNode.id && w.toSocket === "statement",
+          );
+          const logicExpressionInner = coreConditionCable
+            ? executeRecursiveLogicParsing(
+                coreConditionCable.fromNode,
+                currentRule,
+              )
+            : "true";
+          return `\n        not RegistryCandidate(\n            ${logicExpressionInner}\n        )`;
+        }
+        return "";
+      }
+
+      function executeLiveDroolsTranspiler() {
+        const currentRule = globalState.rules.find(
+          (r) => r.id === globalState.activeRuleId,
+        );
+        const blockOutput = document.getElementById("drl-compiler-output");
+        if (!currentRule || currentRule.nodes.length === 0) {
+          blockOutput.innerText = `// Drools Rule Pipeline Studio Canvas Workspace Empty.\n// Drag fact entities or relational logic components inside the viewport mesh.`;
+          return;
+        }
+
+        let normalizedRuleStringName = currentRule.name.replace(
+          /[^a-zA-Z0-9]/g,
+          "_",
+        );
+        const decisionTerminalNode = currentRule.nodes.find(
+          (n) => n.type === "outcome_action",
+        );
+
+        let packageHeaders = `package org.dhp.ir.rules;\n\nimport org.dhp.ir.Patient;\nimport org.dhp.ir.RegistryCandidate;\nimport org.dhp.ir.MatchResult;\nimport org.dhp.ir.MatchResult.Decision;\n\n`;
+
+        if (!decisionTerminalNode) {
+          blockOutput.innerText =
+            packageHeaders +
+            `// Structure Scaffold Draft\nrule "${currentRule.name}"\n    when\n        // Missing Modify MatchResult Outcome Terminal block\n    then\nend`;
+          return;
+        }
+
+        const activeSalience =
+          document.getElementById(`${decisionTerminalNode.id}-salience`)
+            ?.value || "10";
+        const currentDecisionToken =
+          document.getElementById(`${decisionTerminalNode.id}-decision`)
+            ?.value || "Decision.LINK_EXISTING";
+        const currentAuditReasonText =
+          document.getElementById(`${decisionTerminalNode.id}-audit`)?.value ||
+          "";
+
+        const anchorTerminalTriggerCable = currentRule.wires.find(
+          (w) =>
+            w.toNode === decisionTerminalNode.id && w.toSocket === "execute",
+        );
+
+        let parsedGraphConditions = "";
+        if (anchorTerminalTriggerCable) {
+          parsedGraphConditions = executeRecursiveLogicParsing(
+            anchorTerminalTriggerCable.fromNode,
+            currentRule,
+          );
+        }
+
+        // --- BUILD FINAL STRUCTURAL DRL REPRESENTATION ---
+        let drl = packageHeaders;
+        drl += `rule "${currentRule.name}"\n`;
+        drl += `    salience ${activeSalience}\n`;
+        drl += `    when\n`;
+
+        if (
+          currentRule.id === "r-p1-nic" ||
+          currentRule.nodes.some((n) => n.type === "patient_incoming")
+        ) {
+          drl += `        $incoming  : Patient( nicNumber != null )\n`;
+          drl += `        $candidate : RegistryCandidate( patient.nicNumber == $incoming.nicNumber, processed == false )\n`;
+        } else {
+          drl += `        $result    : MatchResult( decision == null )\n\n`;
+          drl += `        // Find valid auto-link threshold match\n`;
+          drl += `        $candidate : RegistryCandidate( accumulatedPoints >= 75 )\n`;
+        }
+
+        if (parsedGraphConditions !== "") {
+          if (!parsedGraphConditions.includes("not RegistryCandidate")) {
+            drl += `        // Composite Evaluation Filters\n`;
+            drl += `        RegistryCandidate( ${parsedGraphConditions} )\n`;
+          } else {
+            drl += `        // Tie Breaker Conditional Engine Block\n`;
+            drl += `        ${parsedGraphConditions.trim()}\n`;
+          }
+        } else if (currentRule.id === "r-p2-finalize") {
+          // Prepopulated structural template view fallback state
+          drl += `        not RegistryCandidate(\n            accumulatedPoints > $candidate.accumulatedPoints ||\n            (accumulatedPoints == $candidate.accumulatedPoints && nameMatchScore > $candidate.nameMatchScore)\n        )\n`;
+        }
+
+        drl += `    then\n`;
+        if (currentRule.id === "r-p1-nic") {
+          drl += `        modify($candidate) {\n`;
+          drl += `            setAccumulatedPoints($candidate.getAccumulatedPoints() + 100),\n`;
+          drl += `            setProcessed(true)\n`;
+          drl += `        };\n`;
+        } else {
+          drl += `        modify($result) {\n`;
+          drl += `            setDecision(${currentDecisionToken}),\n`;
+          drl += `            setMatchedRegistryId($candidate.getPatient().getId()),\n`;
+          drl += `            setMatchScore($candidate.getAccumulatedPoints()),\n`;
+          drl += `            setReasoning("${currentAuditReasonText}")\n`;
+          drl += `        };\n`;
+        }
+        drl += `end`;
+
+        blockOutput.innerText = drl;
+      }
+
+      // --- RULES WORKSPACE PIPELINE INFRASTRUCTURE CONTROL ---
+      function createNewRuleContext() {
+        const descriptorLabel = prompt(
+          "Enter unique descriptive identifier for the Drools Pipeline:",
+          `Score: Advanced Structural Check`,
+        );
+        if (!descriptorLabel || descriptorLabel.trim() === "") return;
+
+        const structuredId = `rule_gen_${Date.now()}`;
+        globalState.rules.push({
+          id: structuredId,
+          name: descriptorLabel.trim(),
+          nodes: [],
+          wires: [],
+        });
+
+        globalState.activeRuleId = structuredId;
+        renderIntegratedStudioWorkspace();
+      }
+
+      function removeRulePipeline(ruleId) {
+        if (globalState.rules.length <= 1) {
+          alert(
+            "Operation Rejected: The engine compilation runtime requires keeping at least 1 rule profile workspace on canvas matrix.",
+          );
+          return;
+        }
+        globalState.rules = globalState.rules.filter((r) => r.id !== ruleId);
+        if (globalState.activeRuleId === ruleId) {
+          globalState.activeRuleId = globalState.rules[0].id;
+        }
+        renderIntegratedStudioWorkspace();
+      }
+
+      function removeNodeFromCanvas(nodeId) {
+        const currentRule = globalState.rules.find(
+          (r) => r.id === globalState.activeRuleId,
+        );
+        if (!currentRule) return;
+
+        currentRule.nodes = currentRule.nodes.filter((n) => n.id !== nodeId);
+        currentRule.wires = currentRule.wires.filter(
+          (w) => w.fromNode !== nodeId && w.toNode !== nodeId,
+        );
+        renderIntegratedStudioWorkspace();
+      }
+
+      function eraseWireLink(wireId) {
+        const currentRule = globalState.rules.find(
+          (r) => r.id === globalState.activeRuleId,
+        );
+        if (!currentRule) return;
+
+        currentRule.wires = currentRule.wires.filter((w) => w.id !== wireId);
+        renderIntegratedStudioWorkspace();
+      }
+
+      function triggerLibraryDrag(e, typeToken) {
+        globalState.draggedTypeToken = typeToken;
+      }
+
+      function forceStateSyncCompile() {
+        executeLiveDroolsTranspiler();
+      }
+
+      function switchActiveRuleWorkspace(ruleId) {
+        globalState.activeRuleId = ruleId;
+        // Reset position viewport tracking layout center bounds coordinates maps
+        globalState.canvasPanX = 40;
+        globalState.canvasPanY = 50;
+        syncGlobalCanvasMatrix();
+        renderIntegratedStudioWorkspace();
+      }
+
+      function executeLibraryQueryFilter() {
+        const matchQuery = document
+          .getElementById("library-search")
+          .value.toLowerCase();
+        document
+          .querySelectorAll("#library-scroll-zone div[draggable]")
+          .forEach((nodeItem) => {
+            const textContext = nodeItem.innerText.toLowerCase();
+            nodeItem.style.display = textContext.includes(matchQuery)
+              ? "flex"
+              : "none";
+          });
+      }
+    </script>
+  </body>
+</html>
